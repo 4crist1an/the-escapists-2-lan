@@ -1121,10 +1121,16 @@ namespace PhotonServer
             };
 
             // Explicit target actor list overrides the receiver group.
-            if (msg.Parameters.TryGetValue(Param.ActorList, out var tl) && tl is object?[] targets)
+            if (msg.Parameters.TryGetValue(Param.ActorList, out var tl))
             {
-                foreach (var t in targets)
-                    if (t is int ta && room.Members.TryGetValue(ta, out var m) && !m.IsInactive && m.Peer != null)
+                var targets = tl switch
+                {
+                    int[] ids => ids,
+                    object?[] ids => ids.OfType<int>(),
+                    _ => Enumerable.Empty<int>(),
+                };
+                foreach (int target in targets)
+                    if (room.Members.TryGetValue(target, out var m) && !m.IsInactive && m.Peer != null)
                         SendReliableMessage(m.Peer, 0, BuildEvt(m.Peer, evCode, evParams));
             }
             else

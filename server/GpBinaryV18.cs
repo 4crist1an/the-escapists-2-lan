@@ -390,6 +390,9 @@ namespace PhotonServer
                     s.WriteByte(TObjectArray); WriteCompressedUInt32(s, (uint)arr.Length);
                     foreach (var item in arr) WriteValue(s, item);
                     break;
+                case PhotonV16Collection collection:
+                    WriteValue(s, collection.Value);
+                    break;
                 case PhotonCustom pc:
                     s.WriteByte(TCustom); s.WriteByte(pc.Code);
                     WriteCompressedUInt32(s, (uint)pc.Data.Length); s.Write(pc.Data, 0, pc.Data.Length);

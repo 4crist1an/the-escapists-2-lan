@@ -25,7 +25,7 @@ namespace PhotonServer
         Dictionary = 0x44, // 'D'
         StringArray= 0x61, // 'a'
         Custom     = 0x63, // 'c' — registered custom type (Vector3, Quaternion, …)
-        IntArray   = 0x6E, // 'n' (unverified; kept for completeness)
+        IntArray   = 0x6E, // 'n'
     }
 
     // A registered custom type kept opaque: the server forwards/caches it without
@@ -35,6 +35,10 @@ namespace PhotonServer
         public byte   Code = 0;
         public byte[] Data = Array.Empty<byte>();
     }
+
+    // Keep the V16 wire type for arrays and dictionaries that would otherwise
+    // lose their type (e.g. PhotonPlayer[] becoming object[]) when relayed.
+    internal sealed record PhotonV16Collection(GpType Type, byte[] Body, object Value);
 
     // A parsed operation/event message.
     public sealed class PhotonMessage
@@ -136,11 +140,37 @@ namespace PhotonServer
                 case GpType.ByteArray: { int ln = Wire.ReadI32(b, o); o += 4; var a = new byte[ln]; Array.Copy(b, o, a, 0, ln); o += ln; return a; }
                 case GpType.Array:
                 {
-                    int ln = Wire.ReadU16(b, o); o += 2;
-                    GpType et = (GpType)b[o++];
-                    var arr = new object?[ln];
-                    for (int i = 0; i < ln; i++) arr[i] = ReadTyped(b, ref o, et);
-                    return arr;
+                    int start = o;
+                    int count = Wire.ReadU16(b, o); o += 2;
+                    GpType elementType = (GpType)b[o++];
+                    if (elementType == GpType.Int)
+                        return ReadInts(b, ref o, count);
+
+                    var entries = new object?[count];
+                    switch (elementType)
+                    {
+                        case GpType.Custom:
+                            byte code = b[o++];
+                            for (int i = 0; i < count; i++)
+                                entries[i] = ReadCustom(b, ref o, code);
+                            break;
+                        case GpType.Dictionary:
+                            GpType keyType = (GpType)b[o++];
+                            GpType valueType = (GpType)b[o++];
+                            for (int i = 0; i < count; i++)
+                                entries[i] = ReadDictionaryEntries(b, ref o, keyType, valueType);
+                            break;
+                        default:
+                            for (int i = 0; i < count; i++)
+                                entries[i] = ReadTyped(b, ref o, elementType);
+                            break;
+                    }
+                    return new PhotonV16Collection(t, b.AsSpan(start, o - start).ToArray(), entries);
+                }
+                case GpType.IntArray:
+                {
+                    int count = Wire.ReadI32(b, o); o += 4;
+                    return ReadInts(b, ref o, count);
                 }
                 case GpType.ObjectArray:
                 {
@@ -166,27 +196,53 @@ namespace PhotonServer
                 case GpType.Custom:
                 {
                     byte code = b[o++];
-                    int ln = Wire.ReadU16(b, o); o += 2;
-                    var data = new byte[ln];
-                    Array.Copy(b, o, data, 0, ln); o += ln;
-                    return new PhotonCustom { Code = code, Data = data };
+                    return ReadCustom(b, ref o, code);
                 }
                 case GpType.Dictionary:
                 {
-                    GpType kt = (GpType)b[o++]; GpType vt = (GpType)b[o++];
-                    int ln = Wire.ReadU16(b, o); o += 2;
-                    var d = new Dictionary<object, object?>();
-                    for (int i = 0; i < ln; i++)
-                    {
-                        var k = (kt == 0) ? ReadValue(b, ref o) : ReadTyped(b, ref o, kt);
-                        var v = (vt == 0) ? ReadValue(b, ref o) : ReadTyped(b, ref o, vt);
-                        if (k != null) d[k] = v;
-                    }
-                    return d;
+                    int start = o;
+                    GpType keyType = (GpType)b[o++];
+                    GpType valueType = (GpType)b[o++];
+                    var entries = ReadDictionaryEntries(b, ref o, keyType, valueType);
+                    return new PhotonV16Collection(t, b.AsSpan(start, o - start).ToArray(), entries);
                 }
                 default:
                     throw new NotSupportedException($"GpType 0x{(byte)t:X2} not supported");
             }
+        }
+
+        private static int[] ReadInts(byte[] b, ref int o, int count)
+        {
+            if (count < 0 || count > (b.Length - o) / sizeof(int))
+                throw new InvalidDataException("Invalid V16 integer array length.");
+            var values = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                values[i] = Wire.ReadI32(b, o);
+                o += sizeof(int);
+            }
+            return values;
+        }
+
+        private static PhotonCustom ReadCustom(byte[] b, ref int o, byte code)
+        {
+            int length = Wire.ReadU16(b, o); o += 2;
+            var data = b.AsSpan(o, length).ToArray();
+            o += length;
+            return new PhotonCustom { Code = code, Data = data };
+        }
+
+        private static Dictionary<object, object?> ReadDictionaryEntries(byte[] b, ref int o, GpType keyType, GpType valueType)
+        {
+            int count = Wire.ReadU16(b, o); o += 2;
+            var entries = new Dictionary<object, object?>();
+            for (int i = 0; i < count; i++)
+            {
+                var key = keyType is 0 or GpType.Null ? ReadValue(b, ref o) : ReadTyped(b, ref o, keyType);
+                var value = valueType is 0 or GpType.Null ? ReadValue(b, ref o) : ReadTyped(b, ref o, valueType);
+                if (key != null) entries[key] = value;
+            }
+            return entries;
         }
 
         private static long ReadI64(byte[] b, int o)
@@ -305,6 +361,10 @@ namespace PhotonServer
                     foreach (var item in arr) WriteValue(s, item);
                     break;
                 }
+                case PhotonV16Collection collection:
+                    s.WriteByte((byte)collection.Type);
+                    s.Write(collection.Body);
+                    break;
                 case PhotonCustom pc:
                     s.WriteByte((byte)GpType.Custom);
                     s.WriteByte(pc.Code);
@@ -343,6 +403,7 @@ namespace PhotonServer
                     foreach (var it in arr) parts.Add(Fmt(it));
                     return $"[{string.Join(", ", parts)}]";
                 }
+                case PhotonV16Collection collection: return Fmt(collection.Value);
                 case PhotonCustom pc: return $"custom(0x{pc.Code:X2})[{pc.Data.Length}]";
                 default: return v.ToString() ?? "?";
             }

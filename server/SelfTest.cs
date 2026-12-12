@@ -122,8 +122,33 @@ namespace PhotonServer
             Check("relay(200) arg0 custom", ((PhotonCustom)rargs[0]!).Code == 0x56);
             Check("relay(200) arg1 int", (int)rargs[1]! == 191);
 
+            CheckV16Collections();
+
             Console.WriteLine(_fail == 0 ? "ALL PASS" : $"{_fail} FAILED");
             Environment.Exit(_fail == 0 ? 0 : 1);
+        }
+
+        private static void CheckV16Collections()
+        {
+            Console.WriteLine("== GpBinaryV16 self-test ==");
+
+            // The element type code is written once before both custom elements.
+            var customArray = Convert.FromHexString("7900026350000400000001000400000002");
+            int offset = 0;
+            var parsed = GpBinary.ReadValue(customArray, ref offset);
+            Check("V16 shared custom array header", offset == customArray.Length &&
+                parsed is PhotonV16Collection { Value: object?[] items } &&
+                items is [
+                    PhotonCustom { Code: 0x50, Data: [0, 0, 0, 1] },
+                    PhotonCustom { Code: 0x50, Data: [0, 0, 0, 2] }
+                ]);
+            using var forwarded = new MemoryStream();
+            GpBinary.WriteValue(forwarded, parsed);
+            Check("V16 custom array wire format survives relay", customArray.AsSpan().SequenceEqual(forwarded.ToArray()));
+
+            var actorArray = Convert.FromHexString("790002690000000100000002");
+            offset = 0;
+            Check("V16 target actors retain int-array type", GpBinary.ReadValue(actorArray, ref offset) is int[] and [1, 2]);
         }
 
         private static void Check(string name, bool ok)
