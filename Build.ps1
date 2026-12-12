@@ -5,9 +5,11 @@ $build = Join-Path $dist 'build'
 New-Item -ItemType Directory -Force $build | Out-Null
 $patcher = Join-Path $build 'patcher'
 $server = Join-Path $build 'server'
+$guest = Join-Path $build 'guest'
 foreach ($project in @(
     @{ Path = 'patcher\patcher.csproj'; Output = $patcher },
-    @{ Path = 'server\photon-server.csproj'; Output = $server }
+    @{ Path = 'server\photon-server.csproj'; Output = $server },
+    @{ Path = 'guest\Guest.csproj'; Output = $guest }
 )) {
     $options = @('-c','Release','-r','win-x64','--self-contained','true',
         '-p:PublishSingleFile=true','-p:IncludeNativeLibrariesForSelfExtract=true',
@@ -37,18 +39,31 @@ if (!$runtimePath) { throw 'Could not locate the .NET runtime license notices.' 
 foreach ($role in 'Guest', 'Host') {
     $target = Join-Path $dist $role
     New-Item -ItemType Directory -Force $target | Out-Null
-    foreach ($name in 'Launcher.ps1','Client.ps1','Escapists2 LAN.cmd','Mono.Cecil-LICENSE.txt') {
-        Copy-Item -LiteralPath (Join-Path $root "launcher\$name") -Destination $target -Force
+    $common = @{
+        'LICENSE' = (Join-Path $root 'LICENSE')
+        'README.md' = (Join-Path $root 'README.md')
+        'Mono.Cecil-LICENSE.txt' = (Join-Path $root 'launcher\Mono.Cecil-LICENSE.txt')
+        'dotnet-LICENSE.txt' = (Join-Path $runtimePath 'LICENSE.TXT')
+        'dotnet-THIRD-PARTY-NOTICES.txt' = (Join-Path $runtimePath 'THIRD-PARTY-NOTICES.TXT')
     }
-    Copy-Item -LiteralPath (Join-Path $patcher 'patcher.exe') -Destination $target -Force
-    Copy-Item -LiteralPath (Join-Path $runtimePath 'LICENSE.TXT') -Destination (Join-Path $target 'dotnet-LICENSE.txt') -Force
-    Copy-Item -LiteralPath (Join-Path $runtimePath 'THIRD-PARTY-NOTICES.TXT') -Destination (Join-Path $target 'dotnet-THIRD-PARTY-NOTICES.txt') -Force
-    Copy-Item -LiteralPath (Join-Path $root 'README.md'),(Join-Path $root 'LICENSE') -Destination $target -Force
+
     if ($role -eq 'Host') {
+        foreach ($name in 'Launcher.ps1','Client.ps1','Escapists2 LAN.cmd','Host.ps1') {
+            $common[$name] = Join-Path $root "launcher\$name"
+        }
+        $common['patcher.exe'] = Join-Path $patcher 'patcher.exe'
         $packageServer = Join-Path $target 'server'
         New-Item -ItemType Directory -Force $packageServer | Out-Null
         Copy-Item -LiteralPath (Join-Path $server 'photon-server.exe') -Destination $packageServer -Force
-        Copy-Item -LiteralPath (Join-Path $root 'launcher\Host.ps1') -Destination $target -Force
+    } else {
+        $common['Escapists2 LAN.exe'] = Join-Path $guest 'Escapists2 LAN.exe'
     }
-    Compress-Archive -Path (Join-Path $target '*') -DestinationPath (Join-Path $dist "Escapists2-LAN-$role.zip") -Force
+
+    $files = foreach ($name in $common.Keys) {
+        $file = Join-Path $target $name
+        Copy-Item -LiteralPath $common[$name] -Destination $file -Force
+        $file
+    }
+    if ($role -eq 'Host') { $files += $packageServer }
+    Compress-Archive -LiteralPath $files -DestinationPath (Join-Path $dist "Escapists2-LAN-$role.zip") -Force
 }

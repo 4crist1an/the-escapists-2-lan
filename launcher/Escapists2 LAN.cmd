@@ -1,2 +1,3 @@
 @echo off
-start "" powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "%~dp0Launcher.ps1"
+powershell.exe -NoProfile -STA -ExecutionPolicy RemoteSigned -File "%~dp0Launcher.ps1"
+if errorlevel 1 pause
