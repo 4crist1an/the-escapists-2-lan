@@ -11,6 +11,8 @@ A Windows launcher and a self-hosted Photon-compatible server for playing the St
 
 Откройте [Actions → Build Windows packages](https://github.com/4crist1an/the-escapists-2-lan/actions/workflows/build.yml), выберите последнюю успешную сборку и скачайте артефакт **Escapists2-LAN-Windows**. Для скачивания может понадобиться войти в GitHub. Внутри два ZIP-архива.
 
+Если Windows пометила ZIP как скачанный из интернета, перед распаковкой откройте **Свойства** этого ZIP, отметьте **Разблокировать** и нажмите **Применить**. Это позволяет PowerShell запустить файлы лаунчера с текущими настройками Windows.
+
 ## Как играть вдвоём
 
 1. **На первом ПК** распакуйте `Escapists2-LAN-Host.zip`. Закройте игру и откройте `Escapists2 LAN.cmd`. Лаунчер попробует найти IP и папку игры. Если адрес не подставился, укажите IPv4 Ethernet или Wi‑Fi из `ipconfig`.
