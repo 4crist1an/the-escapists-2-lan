@@ -2,16 +2,16 @@
 
 A Windows launcher and a self-hosted Photon-compatible server for playing the Steam version of **The Escapists 2** together on two PCs on the same local network. The host still runs the prison simulation. The server on the host PC handles matchmaking and relays game messages over the LAN.
 
+## Скачать
+
+[**Скачать для первого ПК (Host)**](https://github.com/4crist1an/the-escapists-2-lan/releases/latest/download/Escapists2-LAN-Host.zip) · [**Скачать для второго ПК (Guest)**](https://github.com/4crist1an/the-escapists-2-lan/releases/latest/download/Escapists2-LAN-Guest.zip) · [Все релизы](https://github.com/4crist1an/the-escapists-2-lan/releases)
+
+Если Windows пометила ZIP как скачанный из интернета, перед распаковкой откройте **Свойства** этого ZIP, отметьте **Разблокировать** и нажмите **Применить**. Это позволяет PowerShell запустить файлы лаунчера с текущими настройками Windows.
+
 ## Что понадобится
 
 - Два ПК с Windows x64, отдельными аккаунтами Steam и установленной The Escapists 2.
 - Домашняя сеть с частными IPv4-адресами. На ПК хоста нужны права администратора для разового создания правила брандмауэра.
-
-## Скачать
-
-Откройте [Actions → Build Windows packages](https://github.com/4crist1an/the-escapists-2-lan/actions/workflows/build.yml), выберите последнюю успешную сборку и скачайте артефакт **Escapists2-LAN-Windows**. Для скачивания может понадобиться войти в GitHub. Внутри два ZIP-архива.
-
-Если Windows пометила ZIP как скачанный из интернета, перед распаковкой откройте **Свойства** этого ZIP, отметьте **Разблокировать** и нажмите **Применить**. Это позволяет PowerShell запустить файлы лаунчера с текущими настройками Windows.
 
 ## Как играть вдвоём
 
